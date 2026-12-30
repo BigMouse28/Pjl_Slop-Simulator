@@ -27,10 +27,15 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory PJLSlopSimulator-terpis
 
 ## Kontrol interaksi
 
-- Arahkan bidikan ke barang, tekan X untuk mengangkatnya dan X lagi untuk meletakkannya di depan pemain.
+- Arahkan bidikan ke barang, tekan X untuk mengangkatnya dan X lagi untuk meletakkannya pada permukaan di depan pemain. Tombol [ dan ] memutar arah peletakan. Shift+X mengembalikan barang tepat ke posisi dan arah awal. Peletakan yang bertabrakan dengan barang lain atau dinding ditolak.
 - Arahkan bidikan ke kursi, tekan C untuk duduk dan C lagi untuk berdiri.
 - Angkat lentera dengan X, lalu tekan Q untuk menyalakan atau mematikan sorot. Tekan 1, 2, atau 3 untuk memilih merah, kuning, atau hijau. X meletakkan lentera.
 - Tekan minus atau sama dengan untuk menurunkan atau menaikkan kecepatan kereta sebesar 10%. Slider tersedia di Pengaturan.
-- Jadwal kedatangan diacak setiap dinas. Mode coba terus memanggil kereta dengan jeda acak, dan tombol R tetap bisa memanggilnya secara manual. Waktu bergerak 2 menit game per detik bermain, sehingga siklus 24 jam memakan sekitar 12 menit bermain aktif. Cuaca berganti acak sepanjang sesi.
+- Jadwal memuat 4–8 kedatangan acak per siklus 24 jam game, dengan campuran jeda pendek dan panjang. Satu siklus berlangsung 30 menit bermain aktif. Mode coba menjadwalkan hari berikutnya secara otomatis. Tombol R memanggil kereta tambahan secara manual. Cuaca berganti acak sepanjang sesi.
 
 Kursi petugas, bangku hijau, radio, topi, sepatu, gelas, kotak peralatan, ponsel, kacamata, cangkir, kerucut, dan sapu sudah dipisahkan dari model interior agar bisa diangkat. Bidikan memilih permukaan objek, dan petunjuk nama barang muncul di bagian bawah layar. Bagian dekorasi yang menyatu dalam satu mesh mengikuti objek induknya. Perubahan posisi barang berlaku selama sesi berjalan.
+
+
+Adzan diputar pada jam game 04.00, 12.00, 15.00, 18.00, dan 19.00. Lampu tambahan menerangi ruang pos dan area depannya.
+
+Saat lentera menyala dan diarahkan ke bagian depan lokomotif dalam jarak 20 meter, merah memerintahkan berhenti, kuning membatasi laju menjadi 40% dengan maksimum sekitar 20 km/jam, dan hijau melepaskan pembatas lentera. Perintah berhenti darurat atau berhenti manual tetap berlaku sampai dilepas melalui kontrolnya.

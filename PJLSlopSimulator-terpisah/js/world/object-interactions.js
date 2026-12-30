@@ -1,11 +1,27 @@
-import { G, z, yr } from '../engine/core.js';
+import { G, z, yr, ao, q } from '../engine/core.js';
 import { y2 } from './props.js';
+import { rm, rl, tf } from '../engine/scene.js';
 
 // Barang bergerak memakai transform dunia agar tetap utuh ketika diangkat.
 export class ObjectInteractions {
     constructor({ scene, camera, player, world, notify }) {
         Object.assign(this, { scene, camera, player, world, notify });
         this.items = [];
+        this.lampOn = false;
+        this.signalColor = 0xff2020;
+        this.light = new rm(this.signalColor, 0, 35, .5, .45, 1);
+        this.light.position.set(.28, -.22, -.9);
+        this.light.target.position.set(.28, -.22, -15);
+        camera.add(this.light, this.light.target);
+        const beamGeometry = new rl(.015, .7, 4, 24, 1, true);
+        beamGeometry.rotateX(Math.PI / 2);
+        this.beam = new q(beamGeometry, new tf({
+            color: this.signalColor, emissive: this.signalColor, emissiveIntensity: 1,
+            transparent: true, opacity: .09, depthWrite: false, side: 2,
+        }));
+        this.beam.position.set(.28, -.22, -2.9);
+        this.beam.visible = false;
+        camera.add(this.beam);
         this.held = null;
         this.seat = null;
         this.hands = new G();
@@ -20,7 +36,7 @@ export class ObjectInteractions {
         // Model rak dan perabot mempunyai nama yang mengikuti nama aset.
         scene.traverse(object => {
             if (!object.name || /sb_lengan|sb_tangan/.test(object.name)) return;
-            if (/kursi|bangku|lentera|payung|sapu|sepatu|topi|gelas|cangkir|pena|pensil|kacamata|apar|termos|kotak|ember|keset|radio|senter|bendera|meja|buku|ht|telepon/i.test(object.name)) {
+            if (object.userData.interactable || /kursi|bangku|lentera|payung|sapu|sepatu|topi|gelas|cangkir|pena|pensil|kacamata|apar|termos|kotak|ember|keset|radio|senter|bendera|meja|buku|ht|telepon/i.test(object.name)) {
                 if (!this.items.some(item => item.object === object.parent)) {
                     this.items.push({ object, name: object.name.replaceAll('_', ' '), chair: /kursi|bangku/.test(object.name) });
                 }
@@ -34,36 +50,54 @@ export class ObjectInteractions {
         this.camera.updateMatrixWorld();
         const origin = this.camera.getWorldPosition(new z());
         const direction = this.camera.getWorldDirection(new z());
+        const ray = new ao(origin, direction);
         let best = null;
-        let distance = 2.4;
+        let fallback = null;
+        let fallbackDistance = 3.2;
+        let distance = 3.2;
+        this.scene.updateMatrixWorld(true);
         for (const item of this.items) {
             if (item === this.held || !item.object.visible) continue;
             const bounds = new yr().setFromObject(item.object);
             if (bounds.isEmpty()) continue;
-            const center = bounds.getCenter(new z());
-            const offset = center.sub(origin);
-            const along = offset.dot(direction);
-            const radius = Math.min(.65, bounds.getSize(new z()).length() / 2);
-            if (along > 0 && along < distance && offset.clone().addScaledVector(direction, -along).length() < radius + .12) {
-                best = item;
-                distance = along;
+            bounds.expandByScalar(.025);
+            const hit = ray.intersectBox(bounds, new z());
+            if (!hit || hit.distanceTo(origin) >= distance) continue;
+            if (hit.distanceTo(origin) < fallbackDistance) {
+                fallback = item;
+                fallbackDistance = hit.distanceTo(origin);
+            }
+            const intersections = [];
+            item.object.traverse(object => {
+                if (object.isMesh && object.visible) {
+                    object.raycast({ray, near:0, far:distance}, intersections);
+                }
+            });
+            for (const intersection of intersections) {
+                if (intersection.distance < distance) {
+                    best = item;
+                    distance = intersection.distance;
+                }
             }
         }
-        return best;
+        return best || fallback;
     }
     pickup() {
         if (this.held) return this.drop();
         const item = this.target();
         if (!item) return this.notify('Dekati dan arahkan bidikan ke barang.');
-        if (this.seat?.object === item.object) this.seat = null;
+        if (this.seat?.object === item.object) { this.player.p.copy(this.standingPosition); this.seat = null; }
         this.held = item;
         item.parent = item.object.parent;
         item.position = item.object.position.clone();
         item.quaternion = item.object.quaternion.clone();
         item.scale = item.object.scale.clone();
         this.camera.attach(item.object);
-        item.object.position.set(.28, -.35, -.85);
         item.object.rotation.set(0, 0, 0);
+        this.camera.updateMatrixWorld(true);
+        const bounds = new yr().setFromObject(item.object);
+        const center = this.camera.worldToLocal(bounds.getCenter(new z()));
+        item.object.position.add(new z(.28, -.35, -1.1).sub(center));
         this.hands.visible = true;
         this.notify('X: letakkan barang • C: duduk / berdiri • 1/2/3: warna lentera');
     }
@@ -87,6 +121,8 @@ export class ObjectInteractions {
         }
         this.held = null;
         this.hands.visible = false;
+        this.lampOn = false;
+        this.updateLamp();
     }
     sit() {
         if (this.seat) { this.player.p.copy(this.standingPosition); this.seat = null; return; }
@@ -94,6 +130,38 @@ export class ObjectInteractions {
         if (!item?.chair) return this.notify('Arahkan bidikan ke kursi, lalu tekan C.');
         this.standingPosition = this.player.p.clone();
         this.seat = item;
+    }
+    get isLantern() {
+        return !!this.held && (this.held.object === this.world.lenteraRak || /lentera/.test(this.held.name));
+    }
+    toggleLamp() {
+        if (!this.isLantern) return;
+        this.lampOn = !this.lampOn;
+        this.updateLamp();
+        this.notify(this.lampOn ? 'Lampu semboyan menyala. Q untuk mematikan.' : 'Lampu semboyan padam.');
+    }
+    setSignalColor(color) {
+        this.signalColor = color;
+        this.updateLamp();
+    }
+    updateLamp() {
+        const enabled = this.isLantern && this.lampOn;
+        this.light.color.setHex(this.signalColor);
+        this.light.intensity = enabled ? 35 : 0;
+        this.beam.visible = enabled;
+        this.beam.material.color.setHex(this.signalColor);
+        this.beam.material.emissive.setHex(this.signalColor);
+        if (!this.isLantern) return;
+        this.held.object.traverse(object => {
+            if (!object.isMesh || !object.material.emissive) return;
+            if (!/led|lensa|kaca|merah|lampu/.test(object.material.name)) return;
+            if (!object.userData.signalMaterial) {
+                object.material = object.material.clone();
+                object.userData.signalMaterial = true;
+            }
+            object.material.emissive.setHex(this.signalColor);
+            object.material.emissiveIntensity = enabled ? 3 : 0;
+        });
     }
     update() {
         if (!this.seat) return;

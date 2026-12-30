@@ -29,8 +29,8 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory PJLSlopSimulator-terpis
 
 - Arahkan bidikan ke barang, tekan X untuk mengangkatnya dan X lagi untuk meletakkannya di depan pemain.
 - Arahkan bidikan ke kursi, tekan C untuk duduk dan C lagi untuk berdiri.
-- Angkat lentera dengan X, lalu tekan 1, 2, atau 3 untuk memakai sinyal merah, kuning, atau hijau. Tahan klik kiri untuk melambai dan Q untuk menyimpan.
+- Angkat lentera dengan X, lalu tekan Q untuk menyalakan atau mematikan sorot. Tekan 1, 2, atau 3 untuk memilih merah, kuning, atau hijau. X meletakkan lentera.
 - Tekan minus atau sama dengan untuk menurunkan atau menaikkan kecepatan kereta sebesar 10%. Slider tersedia di Pengaturan.
-- Mode coba memakai jeda kedatangan acak. Tombol R tetap memanggil kereta secara manual.
+- Jadwal kedatangan diacak setiap dinas. Mode coba terus memanggil kereta dengan jeda acak, dan tombol R tetap bisa memanggilnya secara manual. Waktu bergerak 2 menit game per detik bermain, sehingga siklus 24 jam memakan sekitar 12 menit bermain aktif. Cuaca berganti acak sepanjang sesi.
 
-Interaksi mengambil barang berlaku pada objek perabot yang terpisah dalam model, termasuk lentera dan kursi. Bagian dekorasi yang menyatu dalam satu mesh mengikuti objek induknya. Perubahan posisi barang berlaku selama sesi berjalan.
+Kursi petugas, bangku hijau, radio, topi, sepatu, gelas, kotak peralatan, ponsel, kacamata, cangkir, kerucut, dan sapu sudah dipisahkan dari model interior agar bisa diangkat. Bidikan memilih permukaan objek, dan petunjuk nama barang muncul di bagian bawah layar. Bagian dekorasi yang menyatu dalam satu mesh mengikuti objek induknya. Perubahan posisi barang berlaku selama sesi berjalan.

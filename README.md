@@ -19,4 +19,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory PJLSlopSimulator-terpis
 | `js/simulation/`, `js/world/` | Kereta, aturan dinas, lingkungan, dan lalu lintas |
 | `js/engine/`, `js/graphics/` | Mesin Three.js, pencahayaan, dan efek visual |
 | `js/assets.js`, `js/audio/` | Pemuatan aset dan pemrosesan suara |
-| `assets/models/`, `assets/tex/`, `assets/suara/` | Berkas model, tekstur, dan suara |
+| `js/world/model-catalog.js` | Daftar model 3D dan lokasi subfoldernya |
+| `assets/models/kereta/` | Model kereta, dibagi menjadi gerbong, lokomotif, dan rangkaian |
+| `assets/models/{bangunan,karakter,kendaraan,lingkungan,perlintasan}/` | Model dunia game, dikelompokkan menurut jenis |
+| `assets/tex/`, `assets/suara/` | Tekstur dan suara |

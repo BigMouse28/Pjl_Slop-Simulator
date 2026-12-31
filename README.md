@@ -1,5 +1,10 @@
 # Pjl_Slop-Simulator
-game hasil karya orang lain, kemudian saya kembangkan sendiri atau menambah, mengurangi, mengubah dan lain lain 
+Game ini hasil karya orang lain, kemudian saya kembangkan sendiri dengan cara menambah, mengurangi, mengubah dan lain lain 
+
+## AUTHOR 
+@olkimolly
+
+Akun tiktok: https://www.tiktok.com/@olkimolly
 
 ## Menjalankan game
 

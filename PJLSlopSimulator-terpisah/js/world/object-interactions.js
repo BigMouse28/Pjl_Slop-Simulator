@@ -1,10 +1,12 @@
+import { FurniturePlacement } from './furniture-placement.js';
 import { G, z, yr, ao, q } from '../engine/core.js';
 import { y2 } from './props.js';
 import { rm, rl, tf } from '../engine/scene.js';
 // Barang bergerak memakai transform dunia agar tetap utuh ketika diangkat.
 export class ObjectInteractions {
-    constructor({ scene, camera, player, world, notify }) {
+    constructor({ scene, camera, player, world, notify, canvas }) {
         Object.assign(this, { scene, camera, player, world, notify });
+        this.placement = new FurniturePlacement({ scene, camera, canvas });
         this.items = [];
         this.lampOn = false;
         this.signalColor = 0xff2020;
@@ -32,6 +34,8 @@ export class ObjectInteractions {
         camera.add(this.hands);
         this.hands.visible = false;
         scene.updateMatrixWorld(true);
+        if (world.telepon && world.gagang)
+            world.telepon.attach(world.gagang);
         // Model rak dan perabot mempunyai nama yang mengikuti nama aset.
         scene.traverse(object => {
             if (!object.name || /sb_lengan|sb_tangan/.test(object.name))
@@ -88,7 +92,7 @@ export class ObjectInteractions {
     }
     pickup() {
         if (this.held)
-            return this.drop();
+            return this.beginPlacement();
         const item = this.target();
         if (!item)
             return this.notify('Dekati dan arahkan bidikan ke barang.');
@@ -102,6 +106,7 @@ export class ObjectInteractions {
         };
         this.placementAngle = 0;
         this.held = item;
+        item.object.userData.movableHeld = true;
         item.parent = item.object.parent;
         item.position = item.object.position.clone();
         item.quaternion = item.object.quaternion.clone();
@@ -113,11 +118,39 @@ export class ObjectInteractions {
         const center = this.camera.worldToLocal(bounds.getCenter(new z()));
         item.object.position.add(new z(.28, -.35, -1.1).sub(center));
         this.hands.visible = true;
-        this.notify('X: letakkan barang • C: duduk / berdiri • 1/2/3: warna lentera');
+        this.notify('X atau klik kiri: mode tata • klik kanan: batalkan • Q: nyalakan senter/lentera');
+    }
+    beginPlacement() {
+        if (!this.held)
+            return;
+        this.lampOn = false;
+        this.updateLamp();
+        this.placement.start(this.held);
+        this.hands.visible = false;
+        this.notify('Arahkan ke permukaan • scroll putar • Shift+scroll 90° • klik kiri taruh • klik kanan batal');
+    }
+    confirmPlacement() {
+        if (!this.placement.confirm()) {
+            this.notify('Area merah belum valid. Arahkan ke permukaan lain.');
+            return false;
+        }
+        this.held.object.userData.movableHeld = false;
+        this.held.object.userData.placedY = this.held.object.position.y;
+        this.held = null;
+        this.hands.visible = false;
+        return true;
+    }
+    cancelPlacement() {
+        this.placement.finish();
+        this.drop(true);
     }
     rotateHeld(angle) {
         if (!this.held)
             return;
+        if (this.placement.active) {
+            this.placement.rotate(angle / .003);
+            return;
+        }
         this.placementAngle += angle;
         this.held.object.rotateY(angle);
         this.notify('Arah peletakan ' + Math.round(this.placementAngle * 180 / Math.PI) + '° • X letakkan • Shift+X kembalikan');
@@ -126,72 +159,18 @@ export class ObjectInteractions {
         const item = this.held;
         if (!item)
             return;
-        const heldPosition = item.object.position.clone();
-        const heldQuaternion = item.object.quaternion.clone();
-        const heldScale = item.object.scale.clone();
-        item.parent.attach(item.object);
-        // Arah kamera saat membawa barang tidak ikut menjadi kemiringan barang.
-        item.object.quaternion.copy(item.quaternion);
-        item.object.scale.copy(item.scale);
-        item.object.rotateY(this.placementAngle || 0);
-        if (reset || home) {
-            const pose = home ? item.home : item;
-            if (home && item.object.parent !== pose.parent)
-                pose.parent.attach(item.object);
-            item.object.position.copy(pose.position);
-            item.object.quaternion.copy(pose.quaternion);
-            item.object.scale.copy(pose.scale);
-        }
-        else {
-            const forward = this.player.lihat.clone();
-            forward.y = 0;
-            forward.normalize();
-            const point = this.player.p.clone().addScaledVector(forward, 1.2);
-            const ray = new ao(new z(point.x, this.player.p.y + 1.1, point.z), new z(0, -1, 0));
-            const hits = [];
-            this.scene.updateMatrixWorld(true);
-            this.scene.traverse(object => {
-                if (!object.isMesh || !object.visible)
-                    return;
-                let parent = object;
-                while (parent) {
-                    if (parent === item.object || parent === this.camera)
-                        return;
-                    parent = parent.parent;
-                }
-                object.raycast({ ray, near: 0, far: 3 }, hits);
-            });
-            hits.sort((a, b) => a.distance - b.distance);
-            point.y = hits[0]?.point.y ?? this.player.p.y;
-            const bounds = new yr().setFromObject(item.object);
-            const delta = point.clone().sub(bounds.getCenter(new z()));
-            delta.y = point.y - bounds.min.y + .005;
-            const position = item.object.getWorldPosition(new z()).add(delta);
-            item.object.position.copy(item.parent.worldToLocal(position));
-            this.scene.updateMatrixWorld(true);
-            const placed = new yr().setFromObject(item.object).expandByScalar(-.015);
-            const blocked = this.items.some(other => {
-                if (other === item || other.object === item.object.parent)
-                    return false;
-                let ancestor = other.object.parent;
-                while (ancestor) {
-                    if (ancestor === item.object)
-                        return false;
-                    ancestor = ancestor.parent;
-                }
-                return placed.intersectsBox(new yr().setFromObject(other.object));
-            }) || this.world.tabrak.some(([x0, x1, z0, z1]) => placed.min.x < x1 && placed.max.x > x0 && placed.min.z < z1 && placed.max.z > z0);
-            if (blocked) {
-                this.camera.attach(item.object);
-                item.object.position.copy(heldPosition);
-                item.object.quaternion.copy(heldQuaternion);
-                item.object.scale.copy(heldScale);
-                this.notify('Tempat terhalang. Geser bidikan atau tekan Shift+X untuk mengembalikan ke tempat semula.');
-                return;
-            }
-        }
+        if (!reset && !home)
+            return this.beginPlacement();
+        this.placement.finish();
+        const pose = home ? item.home : item;
+        pose.parent.attach(item.object);
+        item.object.position.copy(pose.position);
+        item.object.quaternion.copy(pose.quaternion);
+        item.object.scale.copy(pose.scale);
         this.lampOn = false;
         this.updateLamp();
+        item.object.userData.movableHeld = false;
+        item.object.userData.placedY = item.object.position.y;
         this.held = null;
         this.hands.visible = false;
         this.light.intensity = 0;
@@ -212,36 +191,47 @@ export class ObjectInteractions {
     get isLantern() {
         return !!this.held && (this.held.object === this.world.lenteraRak || /lentera/.test(this.held.name));
     }
+    get isFlashlight() {
+        return !!this.held && /senter/.test(this.held.name);
+    }
+    get isLightSource() {
+        return this.isLantern || this.isFlashlight;
+    }
     toggleLamp() {
-        if (!this.isLantern)
+        if (!this.isLightSource)
             return;
+        if (this.placement.active) {
+            this.placement.finish();
+            this.hands.visible = true;
+        }
         this.lampOn = !this.lampOn;
         this.updateLamp();
-        this.notify(this.lampOn ? 'Lampu semboyan menyala. Q untuk mematikan.' : 'Lampu semboyan padam.');
+        this.notify(this.lampOn ? 'Lampu menyala. Q untuk mematikan.' : 'Lampu padam.');
     }
     setSignalColor(color) {
         this.signalColor = color;
         this.updateLamp();
     }
     updateLamp() {
-        const enabled = this.isLantern && this.lampOn;
-        this.light.color.setHex(this.signalColor);
-        this.light.intensity = enabled ? 35 : 0;
+        const enabled = this.isLightSource && this.lampOn && !this.placement.active;
+        const color = this.isFlashlight ? 0xfff4d5 : this.signalColor;
+        this.light.color.setHex(color);
+        this.light.intensity = enabled ? (this.isFlashlight ? 70 : 35) : 0;
         this.beam.visible = enabled;
-        this.beam.material.color.setHex(this.signalColor);
-        this.beam.material.emissive.setHex(this.signalColor);
-        if (!this.isLantern)
+        this.beam.material.color.setHex(color);
+        this.beam.material.emissive.setHex(color);
+        if (!this.isLightSource)
             return;
         this.held.object.traverse(object => {
             if (!object.isMesh || !object.material.emissive)
                 return;
-            if (!/led|lensa|kaca|merah|lampu/.test(object.material.name))
+            if (!/led|lensa|kaca|merah|lampu|krom/.test(object.material.name))
                 return;
             if (!object.userData.signalMaterial) {
                 object.material = object.material.clone();
                 object.userData.signalMaterial = true;
             }
-            object.material.emissive.setHex(this.signalColor);
+            object.material.emissive.setHex(color);
             object.material.emissiveIntensity = enabled ? 3 : 0;
         });
     }
@@ -254,6 +244,10 @@ export class ObjectInteractions {
         this.player.p.z = point.z;
         this.camera.position.set(point.x, bounds.min.y + 1.15, point.z);
     }
-    reset() { this.drop(true); if (this.seat)
-        this.player.p.copy(this.standingPosition); this.seat = null; }
+    reset() {
+        this.drop(true);
+        if (this.seat)
+            this.player.p.copy(this.standingPosition);
+        this.seat = null;
+    }
 }
